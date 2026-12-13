@@ -9,7 +9,7 @@
   // После развёртывания Apps Script вставьте сюда URL веб-приложения
   // (заканчивается на /exec)
 
-  const API_URL = '';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbx074sUTmEw3A4vrfpbiUMt9s8pB8nSoaXNaBkRBG0CL8MoQh22SCy40iQ5-s_ERfi0LQ/exec';
   const DEMO = !API_URL;
   const DEMO_HOST_KEY = 'demo-key';
 
