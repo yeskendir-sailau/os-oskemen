@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ӨС — подтверждение родителя</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><b>ӨС</b><span class="muted">ата-анаға / родителю</span></header>
+  <main id="app"><p>Загрузка…</p></main>
+  <script src="api.js"></script>
+  <script>
+    // Ссылка вида parent.html?id=НОМЕР&t=ТОКЕН_РОДИТЕЛЯ — школьник отправляет её родителю в WhatsApp
+    const q = new URLSearchParams(location.search);
+    const id = q.get('id'), token = q.get('t');
+    const $ = document.getElementById('app');
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    async function load() {
+      const res = await Api.parentView(id, token);
+      if (!res.ok) { $.innerHTML = '<p class="card">Ссылка неверная.</p>'; return; }
+      const data = await Api.getData();
+      const d = data.doors.find(function (x) { return x.id === res.door_id; }) || {};
+      let html = '<h1>Ваш ребёнок хочет прийти на пробу</h1><div class="card">' +
+        'Ник: <b>' + esc(res.nick) + '</b><br>Куда: <b>' + esc(d.title_ru) + '</b><br>' +
+        esc(d.org) + ' · ' + esc(d.district) + '<br>Хозяин: ' + esc(d.host) + ', ' + esc(d.role) +
+        '<br>Время: ' + esc(res.slot) + '</div>' +
+        '<p class="muted">Встреча проходит на территории организации, днём. Хозяина двери проверила команда ӨС. ' +
+        'Номер телефона и имя ребёнка мы не собираем.</p>';
+      if (res.status === 'waiting_parent') {
+        html += '<div class="row"><button class="primary" onclick="confirmIt()">Разрешаю / Рұқсат етемін</button></div>';
+      } else {
+        html += '<p class="card">Вы уже подтвердили. Спасибо!</p>';
+      }
+      $.innerHTML = html;
+    }
+    async function confirmIt() { await Api.parentConfirm(id, token); load(); }
+    load();
+  </script>
+</body>
+</html>
