@@ -32,10 +32,13 @@ function doPost(e) { return out(handle(JSON.parse(e.postData.contents || '{}')))
 function out(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+// Блокировка нужна только тем действиям, которые пишут в таблицу
+const WRITE_ACTIONS = ['request', 'parent_confirm', 'host_reply', 'visit_confirm', 'reinvite', 'event'];
 function handle(p) {
   try {
+    if (WRITE_ACTIONS.indexOf(p.action) === -1) return route(p); // чтение — без очереди
     const lock = LockService.getScriptLock(); // чтобы две заявки не записались в одну строку
-    lock.waitLock(10000);
+    lock.waitLock(25000);
     try { return route(p); } finally { lock.releaseLock(); }
   } catch (err) {
     return { ok: false, error: String(err) };
