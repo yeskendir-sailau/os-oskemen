@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ӨС — заявка для хозяина двери</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><b>ӨС</b><span class="muted">для хозяина двери</span></header>
+  <main id="app"><p>Загрузка…</p></main>
+  <script src="api.js"></script>
+  <script>
+    // Ссылка вида host.html?id=НОМЕР_ЗАЯВКИ&k=КЛЮЧ_ХОЗЯИНА приходит хозяину в Telegram или на почту
+    const q = new URLSearchParams(location.search);
+    const id = q.get('id'), k = q.get('k');
+    const $ = document.getElementById('app');
+    const labels = { waiting_parent: 'Ждёт подтверждения родителя', pending: 'Новая заявка',
+      accepted: 'Принята — ждём встречи', declined: 'Отклонена', visited: 'Визит подтверждён' };
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    async function load() {
+      const res = await Api.hostView(id, k);
+      if (!res.ok) { $.innerHTML = '<p class="card">Заявка не найдена или ссылка неверная.</p>'; return; }
+      const r = res.request;
+      let html = '<h1>Заявка от «' + esc(r.nick) + '»</h1><div class="card">' +
+        (r.door_title ? 'Дверь: ' + esc(r.door_title) + '<br>' : '') +
+        'Класс: ' + esc(r.grade) + '<br>Язык: ' + (r.lang === 'kz' ? 'казахский' : 'русский') +
+        '<br>Время: ' + esc(r.slot) + '<br>Статус: <b>' + (labels[r.status] || r.status) + '</b></div>';
+      if (r.status === 'pending') {
+        html += '<div class="row"><button class="primary" onclick="reply(\'accept\')">Принять</button>' +
+          '<button onclick="reply(\'decline\')">Отказать</button></div>' +
+          '<label>Или предложите другое время</label><input id="nt" placeholder="2026-12-20 15:00">' +
+          '<div class="row"><button onclick="reply(\'time\')">Предложить время</button></div>';
+      }
+      if (r.status === 'accepted') {
+        html += '<label>Код, который покажет школьник на встрече</label>' +
+          '<input id="code" inputmode="numeric" maxlength="4">' +
+          '<div class="row"><button class="primary" onclick="confirmVisit()">Подтвердить визит</button></div>';
+      }
+      if (r.status === 'visited') {
+        html += '<div class="row"><button onclick="reinvite()">Пригласить снова</button></div>';
+      }
+      $.innerHTML = html;
+    }
+
+    async function reply(decision) {
+      const nt = document.getElementById('nt');
+      if (decision === 'time' && !nt.value.trim()) { nt.focus(); return; }
+      await Api.hostReply(id, k, decision, nt ? nt.value.trim() : '');
+      load();
+    }
+    async function confirmVisit() {
+      const res = await Api.visitConfirm(id, k, document.getElementById('code').value.trim());
+      if (!res.ok) { alert('Код не подошёл'); return; }
+      load();
+    }
+    async function reinvite() { await Api.reinvite(id, k); $.innerHTML += '<p class="card">Спасибо! Команда передаст приглашение.</p>'; }
+
+    load();
+  </script>
+</body>
+</html>
