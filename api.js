@@ -52,18 +52,21 @@
     ).json();
 
     if (!DEMO) {
-      try {
-        const live = await call({ action: 'doors' });
+      // Сначала показываем сохранённые двери, чтобы приложение открывалось сразу
+      const cached = store('os_doors_cache');
+      if (cached && cached.length) base.doors = cached;
 
+      // Свежие двери грузим в фоне и подставляем, когда они придут
+      const fresh = call({ action: 'doors' }).then(function (live) {
         if (live.ok && live.doors.length) {
           base.doors = live.doors;
+          store('os_doors_cache', live.doors);
         }
+      }).catch(function () {});
 
-        store('os_doors_cache', base.doors);
-      } catch (e) {
-        const cached = store('os_doors_cache');
-
-        if (cached) base.doors = cached;
+      // Самый первый запуск: ждём сервер, но не дольше 3 секунд
+      if (!cached || !cached.length) {
+        await Promise.race([fresh, new Promise(function (done) { setTimeout(done, 3000); })]);
       }
     }
 

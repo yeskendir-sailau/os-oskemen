@@ -109,6 +109,10 @@ function publicDoor(d, stats) {
   return o;
 }
 function actionDoors() {
+  // Ответ хранится в кеше 60 секунд: открытие приложения не читает таблицу каждый раз
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('doors');
+  if (hit) return JSON.parse(hit);
   const stats = {};
   readAll('requests').forEach(function (r) {
     const s = stats[r.door_id] = stats[r.door_id] || { requests: 0, accepted: 0 };
@@ -118,7 +122,9 @@ function actionDoors() {
   const doors = readAll('doors')
     .filter(function (d) { return d.id && d.status !== 'paused'; })
     .map(function (d) { return publicDoor(d, stats); });
-  return { ok: true, doors: doors };
+  const result = { ok: true, doors: doors };
+  try { cache.put('doors', JSON.stringify(result), 60); } catch (e) {}
+  return result;
 }
 
 // ---------- Заявка школьника ----------

@@ -174,12 +174,13 @@ async function sendKnock(id) {
 async function screenMy() {
   const mine = Api.store('os_my') || [];
   if (!mine.length) return render('<h1>' + t('myRequests') + '</h1><p class="muted">' + t('noRequests') + '</p>');
-  const cards = [];
-  for (const m of mine) {
-    let s;
-    try { s = await Api.getStatus(m.id, m.token); } catch (e) { s = { ok: false }; }
-    cards.push(requestCard(m, doorById(m.door_id), s));
-  }
+  // Статусы всех заявок спрашиваем одновременно, а не по очереди
+  const results = await Promise.all(mine.map(function (m) {
+    return Api.getStatus(m.id, m.token).catch(function () { return { ok: false }; });
+  }));
+  const cards = mine.map(function (m, i) {
+    return requestCard(m, doorById(m.door_id), results[i]);
+  });
   render('<h1>' + t('myRequests') + '</h1>' + cards.join('') +
     '<div class="row"><button onclick="screenMy()">' + t('refresh') + '</button>' +
     '<button onclick="screenVerbs()">' + t('back') + '</button></div>');
