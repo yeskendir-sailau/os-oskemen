@@ -151,22 +151,41 @@ function screenKnock(id) {
     '<label>' + t('nick') + '</label><input id="nick" maxlength="20">' +
     '<label>' + t('grade') + '</label><select id="kgrade"><option value="8-9">8–9</option>' +
     '<option value="10-11">10–11</option></select>' +
-    '<div class="row"><button class="primary" onclick="sendKnock(\'' + id + '\')">' + t('send') + '</button>' +
+    '<div class="row"><button class="primary" onclick="sendKnock(\'' + id + '\', this)">' + t('send') + '</button>' +
     '<button onclick="screenDoor(\'' + id + '\')">' + t('back') + '</button></div>');
   document.getElementById('kgrade').value = state.grade;
 }
-async function sendKnock(id) {
-  const nick = document.getElementById('nick').value.trim();
-  if (!nick) { document.getElementById('nick').focus(); return; }
-  const res = await Api.createRequest({
-    door_id: id,
-    slot: document.getElementById('slot').value,
-    nick: nick,
-    grade: document.getElementById('kgrade').value,
-    lang: state.lang
-  });
+let sending = false; // защита от двойного нажатия
+async function sendKnock(id, btn) {
+  const input = document.getElementById('nick');
+  const nick = input.value.trim();
+  if (!nick) { // без ника заявку не отправить: подсвечиваем поле, чтобы было видно, что не так
+    input.style.borderColor = '#c0392b';
+    input.focus();
+    return;
+  }
+  input.style.borderColor = '';
+  if (sending) return;
+  sending = true;
+  if (btn) { btn.disabled = true; btn.textContent = t('sending'); }
+  let res;
+  try {
+    res = await Api.createRequest({
+      door_id: id,
+      slot: document.getElementById('slot').value,
+      nick: nick,
+      grade: document.getElementById('kgrade').value,
+      lang: state.lang
+    });
+  } catch (e) {
+    res = { ok: false, error: String(e) };
+  }
+  sending = false;
   if (res.queued) return render('<p class="card">' + t('offlineQueued') + '</p>');
-  if (!res.ok) return render('<p class="card">Error: ' + esc(res.error) + '</p>');
+  if (!res.ok) {
+    return render('<p class="card">Error: ' + esc(res.error) + '</p>' +
+      '<div class="row"><button class="primary" onclick="screenKnock(\'' + id + '\')">' + t('back') + '</button></div>');
+  }
   screenMy();
 }
 

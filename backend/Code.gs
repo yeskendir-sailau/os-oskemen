@@ -28,21 +28,40 @@ function setup() {
 
 // ---------- Вход: приложение шлёт POST с JSON ----------
 function doGet(e) { return out(handle(e.parameter || {})); }
-function doPost(e) { return out(handle(JSON.parse(e.postData.contents || '{}'))); }
+function doPost(e) {
+  let p = {};
+  try { p = JSON.parse(e.postData.contents || '{}'); } catch (err) { /* пустой запрос */ }
+  return out(handle(p));
+}
 function out(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
-// Блокировка нужна только тем действиям, которые пишут в таблицу
-const WRITE_ACTIONS = ['request', 'parent_confirm', 'host_reply', 'visit_confirm', 'reinvite', 'event'];
+// Версия сервера: открой адрес_сервера?action=ping, чтобы проверить, что развёрнута новая версия
+const VERSION = '2026-12-14 без тайм-аута';
+// Очередь (блокировка) нужна только действиям, которые меняют заявки.
+// События (event) просто дописывают строку — им очередь не нужна, иначе они тормозят заявки.
+const WRITE_ACTIONS = ['request', 'parent_confirm', 'host_reply', 'visit_confirm', 'reinvite'];
+// Уведомления хозяину отправляем уже после выхода из очереди, чтобы Telegram не задерживал других
+let AFTER = [];
 function handle(p) {
+  AFTER = [];
+  let result;
   try {
-    if (WRITE_ACTIONS.indexOf(p.action) === -1) return route(p); // чтение — без очереди
-    const lock = LockService.getScriptLock(); // чтобы две заявки не записались в одну строку
-    lock.waitLock(25000);
-    try { return route(p); } finally { lock.releaseLock(); }
+    if (WRITE_ACTIONS.indexOf(p.action) === -1) {
+      result = route(p); // чтение и события — без очереди
+    } else {
+      const lock = LockService.getScriptLock();
+      // Ждём очередь до 10 секунд. Не дождались — всё равно выполняем, а не показываем ошибку
+      const got = lock.tryLock(10000);
+      try { result = route(p); } finally { if (got) lock.releaseLock(); }
+    }
   } catch (err) {
     return { ok: false, error: String(err) };
   }
+  AFTER.forEach(function (fn) {
+    try { fn(); } catch (err) { console.log('Уведомление не отправлено: ' + err); }
+  });
+  return result;
 }
 
 function route(p) {
@@ -60,6 +79,7 @@ function route(p) {
       append('events', { date: today(), direction: p.direction, step: p.step, type: p.type });
       return { ok: true };
     case 'empty_steps': return actionEmptySteps();
+    case 'ping': return { ok: true, version: VERSION };
     default: return { ok: false, error: 'unknown_action' };
   }
 }
@@ -142,7 +162,7 @@ function actionRequest(p) {
     host_status: parentRequired ? 'waiting_parent' : 'pending', code: '', visit_at: '', reinvite: ''
   };
   append('requests', r);
-  if (!parentRequired) notifyHost(door, r);
+  if (!parentRequired) AFTER.push(function () { notifyHost(door, r); });
   // Только для демо-двери отдаём ссылку хозяина, чтобы жюри прошло сценарий до конца
   const hostLink = door.id === 'demo' ? 'host.html?id=' + r.id + '&k=' + door.host_key : '';
   return { ok: true, id: r.id, token: r.token, parent_token: r.parent_token, parent_required: parentRequired,
@@ -169,7 +189,8 @@ function actionParentConfirm(p) {
   if (!r || String(r.parent_token) !== String(p.t)) return { ok: false };
   if (r.host_status === 'waiting_parent') {
     patch('requests', r._row, { host_status: 'pending' });
-    notifyHost(find('doors', 'id', r.door_id), r);
+    const door = find('doors', 'id', r.door_id);
+    AFTER.push(function () { notifyHost(door, r); });
   }
   return { ok: true };
 }
